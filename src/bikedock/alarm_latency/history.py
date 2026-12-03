@@ -40,15 +40,20 @@ def normalized(station_book_row, settings):
     return round(measurement_value, 8)
 
 
-def select(station_book_history, at, measurement_baseline, settings):
+def select(station_book_history, at, measurement_baseline, settings, reversed_keys=()):
     reverse = sorted(station_book_history, key=lambda station_book_row: -station_book_row.sampled)
-    reasons = {'no_observation_as_of': 0, 'expired_observation': 0, 'incompatible_schema': 0}
+    reasons = {'no_observation_as_of': 0, 'expired_observation': 0, 'incompatible_schema': 0,
+               'reversed_observation': 0}
+    withdrawn = set(reversed_keys)
     ready = []
     for measurement_value in reverse:
         if measurement_value.received > at or measurement_value.sampled > at:
             reasons['no_observation_as_of'] += 1
         elif measurement_value.sampled <= at - settings['feature_ttl']:
             reasons['expired_observation'] += 1
+        elif measurement_value.unique_key in withdrawn:
+            # A measurement corrected by 冲正 stays in the ledger but never drives a new card.
+            reasons['reversed_observation'] += 1
         else:
             measure = normalized(measurement_value, settings)
             if measure is None:

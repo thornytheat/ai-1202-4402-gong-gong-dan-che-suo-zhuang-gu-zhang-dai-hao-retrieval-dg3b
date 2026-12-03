@@ -9,7 +9,7 @@ from .contracts import InspectionCardBinding
 OUTPUT = 'work_items'
 
 
-def assemble(report, report_terms, alarm_hits, inspection_review, patrol, binding, lookup):
+def assemble(report, report_terms, alarm_hits, inspection_review, patrol, binding, lookup, dispatch_card=None):
     diagnostic_result = patrol.describe()
     alarm_candidates = diagnostic_result.pop('items')
     response = {'work_items':alarm_candidates,'outcome':diagnostic_result.pop('status'),'details':diagnostic_result}
@@ -22,6 +22,10 @@ def assemble(report, report_terms, alarm_hits, inspection_review, patrol, bindin
     response['referenced_receipt'] = report.get('from_request') if report_terms.continuation else None
     response['context_terms'] = tuple(dict.fromkeys((*report_terms.terms,*report_terms.context_terms)))
     response['selection'] = lookup(alarm_candidates,report,diagnostic_result)
+    if dispatch_card is not None:
+        response['dispatch_card'] = dispatch_card
+        # Short alias for the patrol-facing card artifact.
+        response['card'] = dispatch_card
     return response
 
 

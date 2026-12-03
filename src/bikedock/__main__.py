@@ -8,7 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from .desk import MaintenanceDesk
-from .fixtures import load_scenario, load_settings, stage_initial, walkthrough
+from .fixtures import (load_scenario, load_settings, stage_initial, shift_walkthrough,
+                        walkthrough)
 from .server import Service, credentials
 from .storage import Problem
 
@@ -20,6 +21,7 @@ def parser():
     commands = root.add_subparsers(dest='command', required=True)
     demo = commands.add_parser('demo', help='run the local business walkthrough')
     demo.add_argument('--dirty', action='store_true', help='apply a second edition with late and invalid rows')
+    demo.add_argument('--shift', action='store_true', help='run the shift dispatch card and reversal walkthrough')
     serve = commands.add_parser('serve', help='run the HTTP JSON service')
     serve.add_argument('--host', default='127.0.0.1')
     serve.add_argument('--port', type=int, default=8000)
@@ -34,11 +36,16 @@ def parser():
     receipt = commands.add_parser('receipt', help='read a decision while its original editions remain valid')
     receipt.add_argument('request_id')
     receipt.add_argument('--actor', default='reader')
+    card = commands.add_parser('card', help='read an issued shift dispatch card verbatim')
+    card.add_argument('request_id', nargs='?')
+    card.add_argument('--card-id')
+    card.add_argument('--actor', default='reader')
     feedback = commands.add_parser('feedback', help='record an action about a presented result')
     feedback.add_argument('input', type=Path)
     feedback.add_argument('--actor', default='reader')
     upload = commands.add_parser('load', help='apply a versioned operational document')
-    upload.add_argument('operation', choices=('stage', 'publish', 'restore', 'lexicon', 'restrictions', 'observations'))
+    upload.add_argument('operation', choices=('stage', 'publish', 'restore', 'lexicon', 'restrictions',
+                                               'observations', 'reversals'))
     upload.add_argument('input', type=Path)
     return root
 
@@ -67,7 +74,10 @@ def command(args):
     match args.command:
         case 'demo':
             with TemporaryDirectory() as sample_root:
-                return walkthrough(MaintenanceDesk(Path(sample_root,'illustration.sqlite3'),preferences), args.dirty)
+                desk = MaintenanceDesk(Path(sample_root, 'illustration.sqlite3'), preferences)
+                if args.shift:
+                    return shift_walkthrough(desk)
+                return walkthrough(desk, args.dirty)
     ledger = MaintenanceDesk(args.db,preferences)
     match args.command:
         case 'serve':
@@ -79,6 +89,8 @@ def command(args):
             return dict(seeded=initialized,editions=ledger.editions())
         case 'receipt':
             return ledger.receipt(args.actor,args.request_id)
+        case 'card':
+            return ledger.dispatch_card(args.actor, request_id=args.request_id, card_id=args.card_id)
         case 'feedback':
             return ledger.feedback(args.actor,document(args.input))
         case 'load':

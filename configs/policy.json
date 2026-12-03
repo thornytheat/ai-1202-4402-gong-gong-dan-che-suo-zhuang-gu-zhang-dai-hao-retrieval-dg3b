@@ -22,5 +22,19 @@
   "shared_history": false,
   "citations": false,
   "collective_amount": false,
-  "measurement_tolerance": 3
+  "measurement_tolerance": 3,
+  "dispatch_quota": 3,
+  "shift_handover_seconds": 1800,
+  "handover_warning_seconds": 600,
+  "risk_high_ms": 500,
+  "risk_low_ms": 250,
+  "stuck_delay_ms": 500,
+  "collision_high_ms": 500,
+  "collision_low_ms": 250,
+  "observer_authority": {
+    "registered": 3,
+    "gateway": 2,
+    "handheld": 1
+  },
+  "contested_unverified_quota": "residual"
 }

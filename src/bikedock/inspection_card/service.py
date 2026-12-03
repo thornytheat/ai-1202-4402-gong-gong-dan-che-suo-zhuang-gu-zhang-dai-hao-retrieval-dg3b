@@ -28,8 +28,9 @@ class InspectionCardReceipts:
             raise Problem('receipt_missing', 'no receipt for the current reader', 404)
         return verified(stored[1], editions)
 
-    def write(self, station_book_transaction, fitter, report, digest, report_terms, alarm_hits, inspection_review, patrol, binding):
-        diagnostic_result = assemble(report, report_terms, alarm_hits, inspection_review, patrol, binding, outcome_view)
+    def write(self, station_book_transaction, fitter, report, digest, report_terms, alarm_hits, inspection_review, patrol, binding, dispatch_card=None):
+        diagnostic_result = assemble(report, report_terms, alarm_hits, inspection_review, patrol, binding, outcome_view,
+                                     dispatch_card=dispatch_card)
         station_book_transaction.save_receipt(fitter, report['request_id'], digest, diagnostic_result)
         return json.loads(encoded(diagnostic_result))
 

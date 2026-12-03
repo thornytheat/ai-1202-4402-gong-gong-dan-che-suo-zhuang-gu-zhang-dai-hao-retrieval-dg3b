@@ -1,0 +1,214 @@
+{
+  "catalog": {
+    "draft": "shift-register",
+    "expected_generation": 0,
+    "changes": [
+      {
+        "operation": "upsert",
+        "sequence": 1,
+        "identifier": "dock-confirmed",
+        "title": "已确认卡死锁桩 BM-042 派修卡",
+        "detail": "北区车库桩，登记点实测合闸后开锁延时极高，目录带 out_of_service 关停标记，已确认卡死。",
+        "source": "登记点A",
+        "district": "北区",
+        "category": "车库桩",
+        "partner": "compatible-primer",
+        "tags": ["锁舌故障", "泊位单车"],
+        "audience": ["public"],
+        "opens": 1780000000,
+        "closes": 2051193600,
+        "capacity": 4,
+        "controller_rev": 2.0,
+        "fallback": 760,
+        "quality": 0.95,
+        "flags": ["out_of_service"]
+      },
+      {
+        "operation": "upsert",
+        "sequence": 1,
+        "identifier": "dock-collision",
+        "title": "中区街巷锁桩回弹异常 BM-042",
+        "detail": "中区街巷桩，临过期网关低读数与手持仪新测高读数相撞，高读数尚未证实。",
+        "source": "登记点B",
+        "district": "中区",
+        "category": "街巷桩",
+        "partner": "compatible-primer",
+        "tags": ["锁舌故障", "泊位单车"],
+        "audience": ["public"],
+        "opens": 1780000000,
+        "closes": 2051193600,
+        "capacity": 6,
+        "controller_rev": 2.0,
+        "fallback": 760,
+        "quality": 0.7,
+        "flags": []
+      },
+      {
+        "operation": "upsert",
+        "sequence": 1,
+        "identifier": "dock-default",
+        "title": "东区备用锁桩报码 BM-042",
+        "detail": "东区街巷桩，缺实测，目录套用较小的默认延时 220ms，不得据此判为低危。",
+        "source": "登记点C",
+        "district": "东区",
+        "category": "街巷桩",
+        "partner": "specialty-layer",
+        "tags": ["锁舌故障", "泊位单车"],
+        "audience": ["public"],
+        "opens": 1780000000,
+        "closes": 2051193600,
+        "capacity": 3,
+        "controller_rev": 2.0,
+        "fallback": 220,
+        "quality": 0.5,
+        "flags": ["backward_compatible"]
+      },
+      {
+        "operation": "upsert",
+        "sequence": 1,
+        "identifier": "dock-verified",
+        "title": "南区车库桩锁舌故障 BM-042",
+        "detail": "南区车库桩，登记点新鲜实测高延时并有备件，属可印证高优先。",
+        "source": "登记点D",
+        "district": "南区",
+        "category": "车库桩",
+        "partner": "compatible-primer",
+        "tags": ["锁舌故障", "泊位单车"],
+        "audience": ["public"],
+        "opens": 1780000000,
+        "closes": 2051193600,
+        "capacity": 5,
+        "controller_rev": 2.0,
+        "fallback": 760,
+        "quality": 0.88,
+        "flags": []
+      }
+    ]
+  },
+  "publication": {
+    "draft": "shift-register",
+    "effective_at": 1780000000
+  },
+  "lexicon": {
+    "expected_generation": 0,
+    "effective_at": 1780000000,
+    "entries": [
+      {"source": "咬锁报警", "target": "锁舌故障", "priority": 20}
+    ]
+  },
+  "policy": {
+    "expected_generation": 0,
+    "effective_at": 1780000000,
+    "rules": []
+  },
+  "observations": {
+    "expected_generation": 0,
+    "effective_at": 1780000000,
+    "rows": [
+      {
+        "identifier": "dock-confirmed",
+        "field": "unlock_delay",
+        "sampled": 1780000850,
+        "received": 1780000860,
+        "schema": 2,
+        "unit": "ms",
+        "value": 1250.0,
+        "origin": "registered"
+      },
+      {
+        "identifier": "dock-collision",
+        "field": "unlock_delay",
+        "sampled": 1780000501,
+        "received": 1780000510,
+        "schema": 2,
+        "unit": "ms",
+        "value": 180.0,
+        "origin": "gateway"
+      },
+      {
+        "identifier": "dock-collision",
+        "field": "unlock_delay",
+        "sampled": 1780000940,
+        "received": 1780000960,
+        "schema": 2,
+        "unit": "ms",
+        "value": 1680.0,
+        "origin": "handheld"
+      },
+      {
+        "identifier": "dock-verified",
+        "field": "unlock_delay",
+        "sampled": 1780000880,
+        "received": 1780000890,
+        "schema": 2,
+        "unit": "ms",
+        "value": 640.0,
+        "origin": "registered"
+      }
+    ]
+  },
+  "query": {
+    "request_id": "shift-card-1",
+    "subject": "shift-desk",
+    "text": "咬锁报警 ＢＭ－０４２",
+    "at": 1780001000,
+    "amount": 2,
+    "limit": 8,
+    "controller_rev": 2.0,
+    "handover_at": 1780002800
+  },
+  "reversal": {
+    "expected_generation": 0,
+    "effective_at": 1780001200,
+    "rows": [
+      {
+        "identifier": "dock-collision",
+        "sampled": 1780000501,
+        "received": 1780000510,
+        "schema": 2,
+        "unit": "ms",
+        "origin": "gateway",
+        "value": 180.0,
+        "reason": "网关时钟漂移且报文截断，180ms 低读数经现场核实为误报，测量冲正撤回，原记录留档。",
+        "actor": "operator-zhou",
+        "reversed_at": 1780001180
+      }
+    ]
+  },
+  "late_observations": {
+    "expected_generation": 1,
+    "effective_at": 1780001250,
+    "rows": [
+      {
+        "identifier": "dock-default",
+        "field": "unlock_delay",
+        "sampled": 1780001250,
+        "received": 1780001400,
+        "schema": 2,
+        "unit": "ms",
+        "value": 410.0,
+        "origin": "registered"
+      }
+    ]
+  },
+  "query_after_reversal": {
+    "request_id": "shift-card-2",
+    "subject": "shift-desk",
+    "text": "咬锁报警 ＢＭ－０４２",
+    "at": 1780001300,
+    "amount": 2,
+    "limit": 8,
+    "controller_rev": 2.0,
+    "handover_at": 1780002800
+  },
+  "query_late": {
+    "request_id": "shift-card-3",
+    "subject": "shift-desk",
+    "text": "咬锁报警 ＢＭ－０４２",
+    "at": 1780001500,
+    "amount": 2,
+    "limit": 8,
+    "controller_rev": 2.0,
+    "handover_at": 1780003300
+  }
+}

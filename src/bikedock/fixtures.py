@@ -17,6 +17,12 @@ def load_scenario(dirty=False):
         return json.load(handle)
 
 
+def load_shift_scenario():
+    path = ROOT/'sample_data'/'shift_dispatch.json'
+    with path.open(encoding='utf-8') as handle:
+        return json.load(handle)
+
+
 def stage_initial(desk, station_book_data):
     with desk.ledger.transaction(writing=True) as station_book_transaction:
         if station_book_transaction.edition('catalog').generation:
@@ -59,3 +65,53 @@ def walkthrough(desk, dirty=False):
     else:
         out['current'] = initial
     return out
+
+
+def shift_walkthrough(desk):
+    """End-to-end narrative: collision card, reversal, late arrival, verbatim readback."""
+    scenario = load_shift_scenario()
+    if not stage_initial(desk, scenario):
+        raise ValueError('the shift walkthrough starts with an empty data file')
+    clock = {'now': scenario['query']['at']}
+    desk.clock = lambda: clock['now']
+
+    clock['now'] = scenario['query']['at']
+    card_one = desk.search(scenario['query'], 'reader')
+
+    reversal_feed = desk.manage('reversals', scenario['reversal'])
+    late_feed = desk.manage('observations', scenario['late_observations'])
+
+    clock['now'] = scenario['query_after_reversal']['at']
+    card_two = desk.search(scenario['query_after_reversal'], 'reader')
+
+    clock['now'] = scenario['query_late']['at']
+    card_three = desk.search(scenario['query_late'], 'reader')
+
+    readback = desk.dispatch_card('reader', request_id=scenario['query']['request_id'])
+    readback_by_card_id = desk.dispatch_card('reader', card_id=readback['card_id'])
+
+    with desk.ledger.transaction() as transaction:
+        observations_head = transaction.edition('observations')
+        reversals_head = transaction.edition('reversals')
+        audit = {
+            'observations_generation': observations_head.generation,
+            'observation_rows_preserved': len(observations_head.value or ()),
+            'original_gateway_row_present': any(
+                row['fault_code'] == 'dock-collision' and row['origin'] == 'gateway'
+                and row['value'] == 180.0 for row in observations_head.value or ()),
+            'reversals_generation': reversals_head.generation,
+            'reversal_records_preserved': list(reversals_head.value or ()),
+        }
+    return {
+        'scenario': 'shift-dispatch',
+        'card1': card_one['dispatch_card'],
+        'card2': card_two['dispatch_card'],
+        'card3': card_three['dispatch_card'],
+        'readback_card1': readback,
+        'readback_by_card_id': readback_by_card_id,
+        'readback_verbatim': readback == card_one['dispatch_card']
+                             and readback_by_card_id == card_one['dispatch_card'],
+        'reversal_feed': reversal_feed,
+        'late_feed': late_feed,
+        'audit': audit,
+    }

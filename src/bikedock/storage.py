@@ -84,6 +84,12 @@ CREATE TABLE IF NOT EXISTS actions (
     PRIMARY KEY(principal, action_id)
 );
 CREATE INDEX IF NOT EXISTS actions_item ON actions(item_id, kind, happened);
+CREATE TABLE IF NOT EXISTS dispatch_cards (
+    principal TEXT NOT NULL, card_id TEXT NOT NULL, request_id TEXT NOT NULL,
+    digest TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL,
+    PRIMARY KEY(principal, card_id)
+);
+CREATE INDEX IF NOT EXISTS dispatch_cards_request ON dispatch_cards(principal, request_id);
 '''
 
 
@@ -204,3 +210,23 @@ class MaintenanceJournal:
     def save_action(self, fitter_principal, action_id, request_id, item_id, kind, happened, extra):
         saved = (fitter_principal,action_id,request_id,item_id,kind,happened,encoded(extra))
         self.sql.execute('INSERT INTO actions SELECT ?,?,?,?,?,?,?',saved)
+
+    def dispatch_card(self, fitter_principal, card_id=None, request_id=None):
+        if card_id is not None:
+            station_book_rows = self.sql.execute(
+                'SELECT digest,result FROM dispatch_cards '
+                'WHERE principal=:principal AND card_id=:card_id',
+                {'principal': fitter_principal, 'card_id': card_id}).fetchall()
+        else:
+            station_book_rows = self.sql.execute(
+                'SELECT digest,result FROM dispatch_cards '
+                'WHERE principal=:principal AND request_id=:request_id '
+                'ORDER BY created_at DESC, card_id DESC LIMIT 1',
+                {'principal': fitter_principal, 'request_id': request_id}).fetchall()
+        for patrol_payload in station_book_rows:
+            return patrol_payload['digest'], json.loads(patrol_payload['result'])
+        return None
+
+    def save_dispatch_card(self, fitter_principal, card_id, request_id, digest, diagnostic_result, created_at):
+        self.sql.execute('INSERT INTO dispatch_cards VALUES (?,?,?,?,?,?)',
+                         (fitter_principal, card_id, request_id, digest, encoded(diagnostic_result), created_at))

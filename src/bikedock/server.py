@@ -43,7 +43,7 @@ class Service(ThreadingHTTPServer):
 
     def routes(self):
         base = ['GET /healthz', 'GET /routes', f'POST {ROOT_ROUTE}', f'GET {ROOT_ROUTE}/receipt?request_id=…',
-                f'POST {ROOT_ROUTE}/feedback', 'GET /api/admin/editions']
+                f'GET {ROOT_ROUTE}/dispatch-card?request_id=…', f'POST {ROOT_ROUTE}/feedback', 'GET /api/admin/editions']
         return base + [f'POST /api/admin/{name}' for name in self.desk.commands]
 
 
@@ -103,7 +103,7 @@ class JSONHandler(BaseHTTPRequestHandler):
                 return desk.manage(action,self.payload())
         if path.removeprefix(ROOT_ROUTE) != path:
             resource = path[len(ROOT_ROUTE):]
-            if resource not in ('','/receipt','/feedback'):
+            if resource not in ('', '/receipt', '/feedback', '/dispatch-card', '/card'):
                 raise Problem('route_missing','unknown resource',404)
             reader = server.principal(self.headers.get('Authorization'))
             if (resource,self.command) == ('','POST'):
@@ -115,6 +115,17 @@ class JSONHandler(BaseHTTPRequestHandler):
                 if len(keys) == 1:
                     return desk.receipt(reader,keys[0])
                 raise Problem('invalid_request_id','receipt requires a request identifier',400)
+            if resource in ('/dispatch-card', '/card') and self.command == 'GET':
+                query = parse_qs(endpoint.query,max_num_fields=8,keep_blank_values=True)
+                request_ids = query.get('request_id', ())
+                card_ids = query.get('card_id', ())
+                if len(request_ids) > 1 or len(card_ids) > 1:
+                    raise Problem('invalid_request_id','at most one card selector is allowed',400)
+                if request_ids:
+                    return desk.dispatch_card(reader, request_id=request_ids[0])
+                if card_ids:
+                    return desk.dispatch_card(reader, card_id=card_ids[0])
+                raise Problem('invalid_request_id','dispatch card requires request_id or card_id',400)
         raise Problem('route_missing','consult the routes index',404)
 
     def respond(self):

@@ -11,6 +11,7 @@ from .alarm_latency.service import AlarmLatencyObservations, freshness, selectio
 from .inspection_priority.service import InspectionPriorityDeskDecision
 from .inspection_card.contracts import InspectionCardBinding
 from .inspection_card.service import InspectionCardReceipts
+from .dispatch_board.service import DispatchBoard
 
 
 
@@ -26,11 +27,12 @@ class MaintenanceDesk:
         self.features = AlarmLatencyObservations(settings)
         self.decider = InspectionPriorityDeskDecision(settings)
         self.receipts = InspectionCardReceipts(settings)
+        self.dispatch_board = DispatchBoard(settings)
         self.experiments = None
         self.commands = {'stage': self.catalog.stage, 'publish': self.catalog.publish, 'restore': self.catalog.restore,
                          'lexicon': self.rewrite.update, 'restrictions': self.policies.update,
-                         'observations': self.features.append}
-        self.streams = ['catalog', 'lexicon', 'restrictions', 'observations']
+                         'observations': self.features.append, 'reversals': self.features.append_reversals}
+        self.streams = ['catalog', 'lexicon', 'restrictions', 'observations', 'reversals']
         if self.experiments is not None:
             self.streams.append('experiments')
             self.commands['experiment'] = self.experiments.update
@@ -55,7 +57,7 @@ class MaintenanceDesk:
     def _request(self, patrol_form, now):
         station_book_data = as_object(patrol_form, 'query')
         controller_permitted = {'text', 'scope', 'request_id', 'subject', 'at', 'amount', 'limit', 'district', 'category',
-                   'controller_rev', 'from_request', 'experiment'}
+                   'controller_rev', 'from_request', 'experiment', 'quota', 'handover_at'}
         unknown = sorted(station_book_data.keys() - controller_permitted)
         if unknown:
             raise Problem('unrecognized_query_field', ', '.join(unknown))
@@ -65,6 +67,10 @@ class MaintenanceDesk:
         diagnostic_result['text'] = key(station_book_data.get('text'), 'text', 420)
         diagnostic_result['limit'] = whole(station_book_data.get('limit', 4), 'limit', 1, self.settings['display_limit'])
         diagnostic_result['amount'] = whole(station_book_data.get('amount', 1), 'amount', 1, self.settings['max_request'])
+        if 'quota' in station_book_data:
+            diagnostic_result['quota'] = whole(station_book_data['quota'], 'quota', 0, 100)
+        if 'handover_at' in station_book_data:
+            diagnostic_result['handover_at'] = whole(station_book_data['handover_at'], 'handover_at', 0, 10_000_000_000)
         if 'controller_rev' in station_book_data:
             diagnostic_result['controller_rev'] = number(station_book_data['controller_rev'], 'controller_rev')
         if 'at' in station_book_data:
@@ -112,11 +118,19 @@ class MaintenanceDesk:
         recall = self.finder.search(rewritten,gates.accepted,revisions)
         recalled = {hit.fault_code for hit in recall.matches}
         usable = [patrol_form for patrol_form in gates.accepted if patrol_form.fault_code in recalled]
-        measurement_observed, values = self.features.at(station_book_transaction,usable,requested_at)
+        reversal_marker, reversals = self.features.reversals_at(station_book_transaction, requested_at)
+        measurement_observed, values, histories = self.features.at_with_history(
+            station_book_transaction, usable, requested_at, reversals)
         revisions['observations'] = measurement_observed
+        revisions['reversals'] = reversal_marker
         patrol_selection = self.decide_live(station_book_transaction, report_demand, report, live, revisions, now, rewritten, recall, usable, values)
         revisions_used = InspectionCardBinding(revisions,live,recall.context_key)
-        return self.receipts.write(station_book_transaction,fitter,report,digest,rewritten,recall,gates,patrol_selection,revisions_used)
+        dispatch_card = self.dispatch_board.issue(
+            station_book_transaction, fitter=fitter, report=report, patrol_selection=patrol_selection,
+            values=values, histories=histories, reversals=reversals, at=requested_at, now=now,
+            binding=revisions_used.describe())
+        return self.receipts.write(station_book_transaction,fitter,report,digest,rewritten,recall,gates,patrol_selection,revisions_used,
+                                   dispatch_card=dispatch_card)
 
     def decide_live(self, station_book_transaction, report_demand, report, live, revisions, now, words, recall, alarm_entries, values):
         when = report['at']
@@ -136,6 +150,22 @@ class MaintenanceDesk:
             now = self.clock()
             diagnostic_result = self.receipts.retrieve(station_book_transaction, fitter, key(request_id, 'request_id'), self._live(station_book_transaction, now))
             return self.receipts.recheck(station_book_transaction, diagnostic_result, fitter, now, self.catalog, self.policies)
+
+    def dispatch_card(self, fitter, request_id=None, card_id=None):
+        # The issued card is a frozen artifact: read it back verbatim without
+        # re-checking upstream editions (new editions serve new requests).
+        actor = key(fitter, 'actor')
+        with self.ledger.transaction() as station_book_transaction:
+            return self.dispatch_board.read(station_book_transaction, actor,
+                                            request_id=request_id, card_id=card_id)
+
+    def card(self, fitter, request_id=None, card_id=None):
+        """Convenience alias for :meth:`dispatch_card`."""
+        return self.dispatch_card(fitter, request_id=request_id, card_id=card_id)
+
+    def reverse_observation(self, patrol_form):
+        """Submit a measurement reversal (测量冲正) document."""
+        return self.manage('reversals', patrol_form)
 
     def feedback(self, fitter, patrol_form):
         with self.ledger.transaction(writing=True) as station_book_transaction:
